@@ -91,6 +91,18 @@ class Test {
         await VBVerify.VerifyAnalyzerAsync(test, VBVerify.Diagnostic(AddSuffixDescriptor).WithLocation(0));
     }
 
+    [Fact]
+    public async Task VisualBasicDeclareMethodWithSuffix_GeneratesWarning()
+    {
+        string test = """
+            Public Module NativeMethods
+                Public Declare Function {|#0:ReadAsync|} Lib "native" Alias "Read" () As Integer
+            End Module
+            """;
+
+        await VBVerify.VerifyAnalyzerAsync(test, VBVerify.Diagnostic(RemoveSuffixDescriptor).WithLocation(0));
+    }
+
     /// <summary>
     /// Verifies that methods that return awaitable types (but without associated async method builders)
     /// are allowed to include or omit the Async suffix.

@@ -84,7 +84,7 @@ public class VSTHRD200UseAsyncNamingConventionAnalyzer : DiagnosticAnalyzer
         ImmutableArray<CommonInterest.TypeMatchSpec> asyncSuffixRequiredTypes,
         CancellationToken cancellationToken)
     {
-        if (methodSymbol.MethodKind is not (MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation or MethodKind.LocalFunction))
+        if (methodSymbol.MethodKind is not (MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation or MethodKind.DeclareMethod or MethodKind.LocalFunction))
         {
             // Skip methods whose names cannot be chosen, such as operators and accessors.
             return null;
