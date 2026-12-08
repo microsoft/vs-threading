@@ -1855,7 +1855,8 @@ public partial class AsyncReaderWriterLock : IDisposable
     {
         lock (this.syncObject)
         {
-            if (this.TryIssueLock(awaiter, previouslyQueued: true))
+            if (this.IsLockActive(awaiter, considerStaActive: false) ||
+                this.TryIssueLock(awaiter, previouslyQueued: true))
             {
                 // Run the continuation asynchronously (since this is called in OnCompleted, which is an async pattern).
                 Assumes.True(this.ExecuteOrHandleCancellation(awaiter, stillInQueue: false));
@@ -2295,6 +2296,11 @@ public partial class AsyncReaderWriterLock : IDisposable
         private Action? continuation;
 
         /// <summary>
+        /// Tracks registration even after the scheduler clears the continuation field.
+        /// </summary>
+        private int continuationRegistered;
+
+        /// <summary>
         /// The continuation we invoked to an issued lock.
         /// </summary>
         /// <remarks>
@@ -2678,15 +2684,12 @@ public partial class AsyncReaderWriterLock : IDisposable
         /// <param name="flowExecutionContext">A value indicating whether to flow ExecutionContext.</param>
         private void OnCompleted(Action continuation, bool flowExecutionContext)
         {
-            if (this.LockIssued)
-            {
-                throw new InvalidOperationException();
-            }
-
-            if (Interlocked.CompareExchange(ref this.continuation, continuation, null) is object)
+            if (Interlocked.Exchange(ref this.continuationRegistered, 1) != 0)
             {
                 throw new NotSupportedException(Strings.MultipleContinuationsNotSupported);
             }
+
+            Volatile.Write(ref this.continuation, continuation);
 
             bool restoreFlow = !flowExecutionContext && !ExecutionContext.IsFlowSuppressed();
             AsyncFlowControl flowControl = default;

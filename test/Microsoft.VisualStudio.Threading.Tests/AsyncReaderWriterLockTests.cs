@@ -4142,6 +4142,38 @@ public class AsyncReaderWriterLockTests : TestBase, IDisposable
     }
 
     [Fact]
+    public async Task ReadLockAsync_OnCompletedAfterOuterUpgradeableReadLockRelease_Resumes()
+    {
+        await TaskScheduler.Default;
+
+        AsyncReaderWriterLock.Awaiter readAwaiter;
+        bool completedWhileNested;
+        using (await this.asyncLock.UpgradeableReadLockAsync())
+        {
+            using (SpecializedSyncContext.Apply(null))
+            {
+                readAwaiter = this.asyncLock.ReadLockAsync().GetAwaiter();
+                completedWhileNested = readAwaiter.IsCompleted;
+            }
+        }
+
+        try
+        {
+            Assert.False(completedWhileNested);
+            Assert.True(readAwaiter.IsCompleted);
+
+            var resumed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            readAwaiter.OnCompleted(() => resumed.SetResult(readAwaiter.IsCompleted));
+            Assert.True(await resumed.Task.WithTimeout(UnexpectedTimeout));
+            Assert.Throws<NotSupportedException>(() => readAwaiter.OnCompleted(() => resumed.SetResult(false)));
+        }
+        finally
+        {
+            await readAwaiter.GetResult().ReleaseAsync();
+        }
+    }
+
+    [Fact]
     public async Task UpgradeableReadLockDoesNotForkOnCorrectContext()
     {
         var lck = new LockWithForkDetection();
