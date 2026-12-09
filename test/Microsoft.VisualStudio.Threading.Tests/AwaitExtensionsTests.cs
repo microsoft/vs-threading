@@ -455,9 +455,8 @@ public partial class AwaitExtensionsTests : TestBase
     [Fact]
     public async Task WaitForExitAsync_DoesNotCompleteTillKilled()
     {
-        string processName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "cmd.exe" : "/bin/bash";
         int expectedExitCode = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? -1 : 128 + 9; // https://stackoverflow.com/a/1041309
-        Process p = Process.Start(new ProcessStartInfo(processName) { CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden })!;
+        Process p = StartShell();
         try
         {
             Task<int> t = AwaitExtensions.WaitForExitAsync(p);
@@ -483,8 +482,7 @@ public partial class AwaitExtensionsTests : TestBase
     [Fact]
     public async Task WaitForExitAsync_Canceled()
     {
-        string processName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "cmd.exe" : "/bin/bash";
-        Process p = Process.Start(new ProcessStartInfo(processName) { CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden })!;
+        Process p = StartShell();
         try
         {
             var cts = new CancellationTokenSource();
@@ -866,6 +864,25 @@ public partial class AwaitExtensionsTests : TestBase
                 testExeProcess.Kill();
             }
         }
+    }
+
+    /// <summary>
+    /// Starts a shell that waits for input until it is killed.
+    /// </summary>
+    /// <remarks>
+    /// Its standard input is a pipe of its own, which stays open while the test runs.
+    /// Inherited from the test runner, it may be at its end already (e.g. <c>/dev/null</c> in CI),
+    /// and the shell would exit on its own as soon as it starts, before the test kills it.
+    /// </remarks>
+    private static Process StartShell()
+    {
+        string processName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "cmd.exe" : "/bin/bash";
+        return Process.Start(new ProcessStartInfo(processName)
+        {
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            UseShellExecute = false,
+        })!;
     }
 
     private class RegKeyTest : IDisposable
