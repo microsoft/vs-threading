@@ -11,7 +11,7 @@
     <CodefixTestingVersion>1.1.4</CodefixTestingVersion>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="DNNE" Version="2.1.2" />
+    <PackageVersion Include="DNNE" Version="2.1.3" />
     <PackageVersion Include="MessagePack" Version="2.5.307" />
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.14" />
     <PackageVersion Include="Microsoft.CodeAnalysis" Version="$(CodeAnalysisVersion)" />
