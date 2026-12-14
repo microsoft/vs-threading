@@ -229,6 +229,49 @@ public class VSTHRD010MainThreadUsageAnalyzer : DiagnosticAnalyzer
         return result;
     }
 
+    /// <summary>
+    /// Gets the method that a thread assertion or a call at a given node should be attributed to.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="containingSymbol">The member that the analyzer reports as containing the node.</param>
+    /// <param name="semanticModel">The semantic model for the node's syntax tree.</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    /// <returns>
+    /// The innermost lambda or anonymous method around <paramref name="node"/>, if any;
+    /// otherwise <paramref name="containingSymbol"/> if it is a method.
+    /// </returns>
+    /// <remarks>
+    /// Code inside a lambda or anonymous method runs whenever the delegate is invoked, not when the containing member runs,
+    /// so a thread assertion or a call made there must not be attributed to the containing member.
+    /// </remarks>
+    private static IMethodSymbol? GetContainingMethod(SyntaxNode node, ISymbol? containingSymbol, SemanticModel? semanticModel, CancellationToken cancellationToken)
+    {
+        if (containingSymbol is not IMethodSymbol containingMethod)
+        {
+            return null;
+        }
+
+        if (semanticModel is null)
+        {
+            return containingMethod;
+        }
+
+        for (SyntaxNode? current = node; current is object; current = current.Parent)
+        {
+            if (current is AnonymousFunctionExpressionSyntax anonymousFunction)
+            {
+                return semanticModel.GetSymbolInfo(anonymousFunction, cancellationToken).Symbol as IMethodSymbol;
+            }
+
+            if (current is MemberDeclarationSyntax)
+            {
+                break;
+            }
+        }
+
+        return containingMethod;
+    }
+
     private void AddToCallerCalleeMap(OperationAnalysisContext context, Dictionary<IMethodSymbol, List<CallInfo>> callerToCalleeMap)
     {
         if (CSharpUtils.IsWithinNameOf(context.Operation.Syntax))
@@ -272,7 +315,7 @@ public class VSTHRD010MainThreadUsageAnalyzer : DiagnosticAnalyzer
                 break;
         }
 
-        if (context.ContainingSymbol is IMethodSymbol caller && targetMethod is IMethodSymbol callee)
+        if (targetMethod is IMethodSymbol callee && GetContainingMethod(context.Operation.Syntax, context.ContainingSymbol, context.Operation.SemanticModel, context.CancellationToken) is IMethodSymbol caller)
         {
             lock (callerToCalleeMap)
             {
@@ -345,7 +388,7 @@ public class VSTHRD010MainThreadUsageAnalyzer : DiagnosticAnalyzer
                     bool switchesToMainThread = this.MainThreadSwitchingMethods.Contains(invokedMethod);
                     if (assertsMainThread || switchesToMainThread)
                     {
-                        if (context.ContainingSymbol is IMethodSymbol callingMethod)
+                        if (GetContainingMethod(context.Node, context.ContainingSymbol, context.SemanticModel, context.CancellationToken) is IMethodSymbol callingMethod)
                         {
                             lock (this.MethodsDeclaringUIThreadRequirement)
                             {

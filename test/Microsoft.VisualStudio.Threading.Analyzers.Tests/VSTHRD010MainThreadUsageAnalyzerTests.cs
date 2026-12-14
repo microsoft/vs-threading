@@ -644,6 +644,95 @@ class Test {
     }
 
     [Fact]
+    public async Task AssertionInLambdaDoesNotMakeContainingConstructorRequireMainThread()
+    {
+        var test = @"
+using System;
+using Microsoft.VisualStudio.Shell;
+
+abstract class Foo {
+    protected Foo() {
+        this.Execute = param => { ThreadHelper.ThrowIfNotOnUIThread(); Refresh(param); };
+        this.CanExecute = _ => { ThreadHelper.ThrowIfNotOnUIThread(); return true; };
+    }
+
+    Action<object> Execute { get; }
+
+    Func<object, bool> CanExecute { get; }
+
+    void Refresh(object param) {
+        ThreadHelper.ThrowIfNotOnUIThread();
+    }
+}
+
+class Bar : Foo {
+    Bar() : base() {
+    }
+}
+
+class Baz {
+    void M() {
+        new Bar2();
+    }
+
+    class Bar2 : Foo {
+    }
+}
+";
+        await CSVerify.VerifyAnalyzerAsync(test);
+    }
+
+    [Fact]
+    public async Task AssertionInAnonymousMethodDoesNotMakeContainingMethodRequireMainThread()
+    {
+        var test = @"
+using System;
+using Microsoft.VisualStudio.Shell;
+
+class Test {
+    Action CreateCallback() {
+        return delegate {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            RequiresUIThread();
+        };
+    }
+
+    void Caller() {
+        CreateCallback();
+    }
+
+    void RequiresUIThread() {
+        ThreadHelper.ThrowIfNotOnUIThread();
+    }
+}
+";
+        await CSVerify.VerifyAnalyzerAsync(test);
+    }
+
+    [Fact]
+    public async Task CallToMainThreadMethodInLambdaWithoutAssertionIsReported()
+    {
+        var test = @"
+using System;
+using Microsoft.VisualStudio.Shell;
+
+class Test {
+    void CreateCallback() {
+        Action a = () => {
+            RequiresUIThread();
+        };
+    }
+
+    void RequiresUIThread() {
+        ThreadHelper.ThrowIfNotOnUIThread();
+    }
+}
+";
+        DiagnosticResult expected = CSVerify.Diagnostic(DescriptorSync).WithSpan(8, 13, 8, 29).WithArguments("Test.RequiresUIThread", "Test.VerifyOnUIThread");
+        await CSVerify.VerifyAnalyzerAsync(test, expected);
+    }
+
+    [Fact]
     public async Task RequiresUIThreadTransitive_MultipleInMember()
     {
         var test = @"
